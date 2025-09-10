@@ -1,0 +1,1 @@
+{ "name": "sm8-hook", "type": "module", "private": true, "dependencies": { "@google-cloud/pubsub": "^7.7.0" } }

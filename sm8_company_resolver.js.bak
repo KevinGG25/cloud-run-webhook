@@ -1,0 +1,54 @@
+import fetch from 'node-fetch';
+
+const SM8_BASE = 'https://api.servicem8.com/api_1.0';
+
+/**
+ * Given a companyOrSiteUuid from a Job, resolve:
+ * - is it a Site? (has head_office_uuid) -> then fetch head office too
+ * - or a Head Office? (no head_office_uuid)
+ *
+ * Returns:
+ * {
+ *   company_uuid, company_name,   // always head office
+ *   site_uuid,    site_name       // null/null if job is linked to head office only
+ * }
+ */
+export async function resolveCompanyAndSite({ apiKey, companyOrSiteUuid }) {
+  if (!apiKey) throw new Error('ServiceM8 API key required');
+  if (!companyOrSiteUuid) {
+    return { company_uuid: null, company_name: '', site_uuid: null, site_name: '' };
+  }
+
+  const headers = { 'X-Api-Key': apiKey, 'Accept': 'application/json' };
+
+  // Fetch the primary record first (site or company)
+  const cRes = await fetch(`${SM8_BASE}/company/${companyOrSiteUuid}.json`, { headers });
+  if (!cRes.ok) throw new Error(`SM8 company/${companyOrSiteUuid} status ${cRes.status}`);
+  const c = await cRes.json();
+
+  const name = c?.name || '';
+  const head = c?.head_office_uuid;
+
+  // If head_office_uuid exists, this record "c" is actually a Site
+  if (head && typeof head === 'string' && head.trim()) {
+    // c is the SITE; fetch its head office (company)
+    const hRes = await fetch(`${SM8_BASE}/company/${head}.json`, { headers });
+    if (!hRes.ok) throw new Error(`SM8 head office ${head} status ${hRes.status}`);
+    const h = await hRes.json();
+
+    return {
+      company_uuid: h?.uuid || head,
+      company_name: h?.name || '',
+      site_uuid: c?.uuid || companyOrSiteUuid,
+      site_name: name
+    };
+  }
+
+  // Otherwise, c is the HEAD OFFICE; no distinct site
+  return {
+    company_uuid: c?.uuid || companyOrSiteUuid,
+    company_name: name,
+    site_uuid: null,
+    site_name: ''
+  };
+}
