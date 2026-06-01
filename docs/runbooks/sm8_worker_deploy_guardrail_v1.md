@@ -22,6 +22,34 @@ deliberate operator action, not part of producing this document.
 
 ---
 
+## Source Reconciliation (2026-06-01)
+
+A follow-up trace found that this repo's `main` did **not** contain the code
+actually running in production: `main` held a primitive 152-line `worker.js`,
+while the live revision `sm8-worker-00031-jph` runs a 753-line `worker.js`
+(full ServiceM8 poll + metadata hydration + `core.jobs` upsert). The mature
+worker had been deployed directly without ever being committed back to git.
+
+This was reconciled by restoring the **authoritative known-good snapshot** —
+the Cloud Run build-source ZIP that produced `00031-jph` — into `main`:
+
+```
+gs://run-sources-th-ai-agent-467421-us-central1/services/sm8-worker/1776097988.235339-bc97fbd1996b4285a6413f2cd8c24def.zip#1776097988430479
+worker.js md5: 6060f6d4dbdac0a08aa7135b14913e97  (753 lines)
+```
+
+Restored: `worker.js`, `package.json` (deps: `body-parser`, `express`,
+`googleapis`, `node-fetch`, `pg`). `Dockerfile` already matched. The `Makefile`
+`deploy-worker` target was also corrected — it previously pointed at the
+do-nothing stub `./sm8-worker/` and used the wrong API-key secret name; it now
+deploys `--source .` with the same env/secret/Cloud SQL config as the live
+revision. After this reconciliation, `main` faithfully reproduces production.
+
+> Note: `./sm8-worker/index.js` is a 247-byte stub (`{"worker":"ok"}`), **not**
+> the real worker. The real worker is the root `worker.js`.
+
+---
+
 ## ⚠️ Quarantine / Wrong-Source Hazard
 
 - **Only deploy `sm8-worker` and `sm8-hook` from THIS repo
