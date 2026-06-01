@@ -10,6 +10,13 @@ SA_WORKER := sm8-worker@$(PROJECT).iam.gserviceaccount.com
 
 SECRET_NAME := sm8-webhook-secret
 
+# sm8-worker runtime config — must match the deployed known-good revision
+# (sm8-worker-00031-jph). Cloud SQL instance for the ServiceM8 sync DB:
+SQL_INSTANCE := th-ai-agent-467421:us-east5:servicem8-sync-db
+# Provide at deploy time; never commit the token value:
+#   make deploy-worker WEBHOOK_URL_TOKEN=...
+WEBHOOK_URL_TOKEN ?=
+
 export CLOUDSDK_CORE_PROJECT=$(PROJECT)
 export CLOUDSDK_RUN_REGION=$(REGION)
 
@@ -49,13 +56,18 @@ deploy-hook:
 	  --set-secrets=WEBHOOK_SHARED_SECRET="$(SECRET_NAME):latest" \
 	  --region="$(REGION)" --project="$(PROJECT)"
 
+# Deploys the root worker.js (NOT ./sm8-worker, which is a do-nothing stub).
+# Flags mirror the known-good revision sm8-worker-00031-jph. Pass
+# WEBHOOK_URL_TOKEN at deploy time. For a safe rollout add --no-traffic, verify
+# the new revision's logs (DB OK, core.jobs found, jobs upserted), then promote.
 deploy-worker:
 	gcloud run deploy "$(WORKER_SERVICE)" \
-	  --source ./sm8-worker \
+	  --source . \
 	  --service-account="$(SA_WORKER)" \
 	  --no-allow-unauthenticated \
-	  --set-env-vars=MODE=subscribe,PUBSUB_TOPIC="$(TOPIC)" \
-	  --set-secrets=SM8_API_KEY="sm8-api-key:latest" \
+	  --add-cloudsql-instances="$(SQL_INSTANCE)" \
+	  --set-env-vars=INSTANCE_CONNECTION_NAME="$(SQL_INSTANCE)",WEBHOOK_URL_TOKEN="$(WEBHOOK_URL_TOKEN)" \
+	  --set-secrets=DB_NAME=DB_NAME:latest,DB_USER=DB_USER:latest,DB_PASSWORD=DB_PASSWORD:latest,SM8_API_KEY=servicem8_api_key:latest \
 	  --region="$(REGION)" --project="$(PROJECT)"
 
 hook-url:
